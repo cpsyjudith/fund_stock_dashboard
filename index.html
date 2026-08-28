@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>專業證券投資組合即時儀表板 (Portfolio Dashboard)</title>
+    <title>專業證券投資組合即時儀表板 (ETF/個股差別稅率版)</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js CDN -->
@@ -62,7 +62,7 @@
                             </span>
                         </h1>
                         <p class="text-xs md:text-sm text-gray-400 mt-1">
-                            即時串接 Google Sheets • 台股交易費率模型 (手續費 0.1425% × 2.8折 + 交易稅 0.3%)
+                            即時串接 Google Sheets • 台股差別稅率模型 (手續費 0.1425% × 2.8折 + <span class="text-cyan-400 font-medium">ETF 證交稅 0.1% / 個股 0.3%</span>)
                         </p>
                     </div>
                 </div>
@@ -90,7 +90,7 @@
                     <i data-lucide="wallet" class="w-4 h-4 text-blue-400"></i>
                 </div>
                 <div id="kpi-net-value" class="text-2xl md:text-3xl font-bold mono text-white tracking-tight">NT$ --</div>
-                <div class="text-[11px] text-gray-500 mt-2">已扣除賣出手續費 (28折) 與證交稅</div>
+                <div class="text-[11px] text-gray-500 mt-2">已扣除賣出手續費 (28折) 與精確證交稅 (ETF 0.1% / 個股 0.3%)</div>
             </div>
 
             <!-- Total Cost -->
@@ -132,7 +132,7 @@
                     <h2 class="text-base font-bold text-white mb-1 flex items-center gap-2">
                         <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-400"></i> 持股配置比例 (淨現值)
                     </h2>
-                    <p class="text-xs text-gray-400 mb-4">依各標的淨現值即時權重分佈</p>
+                    <p class="text-xs text-gray-400 mb-4">依各標的稅後淨現值即時權重分佈</p>
                 </div>
                 <div class="relative w-full aspect-square max-h-[300px] flex items-center justify-center my-auto">
                     <canvas id="allocationChart"></canvas>
@@ -147,9 +147,9 @@
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
                     <div>
                         <h2 class="text-base font-bold text-white flex items-center gap-2">
-                            <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i> 個股持倉即時明細
+                            <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i> 個股與 ETF 持倉即時明細
                         </h2>
-                        <p class="text-xs text-gray-400">交易成本試算：手續費 0.1425% × 0.28 + 證交稅 0.3%</p>
+                        <p class="text-xs text-gray-400">自動辨識證券類別：ETF (0.1% 稅) / 一般股票 (0.3% 稅)</p>
                     </div>
                     <span class="text-xs text-gray-400 bg-gray-800/80 px-2.5 py-1 rounded-lg border border-gray-700">
                         自動每 30 秒輪詢同步
@@ -162,6 +162,7 @@
                         <thead>
                             <tr class="text-gray-400 border-b border-gray-800 bg-gray-900/50">
                                 <th class="py-3 px-3 rounded-l-lg">投資標的</th>
+                                <th class="py-3 px-3 text-center">類別/稅率</th>
                                 <th class="py-3 px-3 text-right">持有單位數</th>
                                 <th class="py-3 px-3 text-right">投資成本</th>
                                 <th class="py-3 px-3 text-right">現行市價</th>
@@ -173,7 +174,7 @@
                         </thead>
                         <tbody id="holdings-tbody" class="divide-y divide-gray-800/60 text-gray-200">
                             <tr>
-                                <td colspan="8" class="text-center py-8 text-gray-500">
+                                <td colspan="9" class="text-center py-8 text-gray-500">
                                     <div class="flex items-center justify-center gap-2">
                                         <i data-lucide="loader-2" class="w-5 h-5 animate-spin text-blue-500"></i>
                                         <span>正在即時同步試算表數據...</span>
@@ -186,8 +187,8 @@
 
                 <!-- Formula Footnote -->
                 <div class="mt-4 pt-3 border-t border-gray-800/80 text-[11px] text-gray-500 flex flex-wrap justify-between gap-2">
-                    <div>📌 淨現值 = 市值 - 賣出手續費 (市值 × 0.1425% × 28%) - 證交稅 (市值 × 0.3%)</div>
-                    <div>🎯 損益 = 淨現值 - 成本 | 報酬率 = (損益 ÷ 成本) × 100%</div>
+                    <div>📌 交易稅率：ETF (代碼如 00xxx, 00713, 00878 等) 為 <span class="text-cyan-400 font-semibold">0.1%</span>；一般個股 (如 2330 等) 為 <span class="text-amber-400 font-semibold">0.3%</span></div>
+                    <div>🎯 淨現值 = 市值 - 賣出手續費 (市值 × 0.1425% × 28%) - 證券交易稅 (0.1% 或 0.3%)</div>
                 </div>
             </div>
         </div>
@@ -203,7 +204,7 @@
                 </span>
             </div>
             <p class="text-gray-400">
-                本儀表板已綁定 Google 試算表 ID：<code class="bg-gray-800 text-amber-300 px-1.5 py-0.5 rounded font-mono">1IbYAjx9pKY6fboAZfrrkoyfjWKZB8sKqEz94l6kOq2M</code>。只要您在 Google 試算表中修改「市價」、「單位數」或「成本」，本儀表板將在背景即時偵測並自動重算所有數值與圖表。
+                本儀表板已綁定 Google 試算表 ID：<code class="bg-gray-800 text-amber-300 px-1.5 py-0.5 rounded font-mono">1IbYAjx9pKY6fboAZfrrkoyfjWKZB8sKqEz94l6kOq2M</code>。系統已內建智能標的辨識引擎，會自動判斷 ETF 與個股套用對應的 0.1% 或 0.3% 證交稅率。
             </p>
         </div>
     </div>
@@ -217,9 +218,25 @@
         // Fee Model Configuration
         const BROKERAGE_FEE_RATE = 0.001425; // 0.1425%
         const DISCOUNT = 0.28;               // 28折
-        const TRANSACTION_TAX_RATE = 0.003;  // 0.3%
+        const TAX_RATE_STOCK = 0.003;        // 個股 0.3%
+        const TAX_RATE_ETF = 0.001;          // ETF 0.1%
 
-        // Initial Sample / Fallback Data (以防無網路或 CORS 限制時保有完整數據)
+        // 判斷是否為 ETF 標的 (包含 00 開頭、3-5位特定代碼如 713/878、含 ETF 字眼等)
+        function checkIsETF(symbol) {
+            const clean = symbol.trim().toUpperCase();
+            if (clean.includes('ETF') || clean.includes('高息') || clean.includes('高股息') || clean.includes('元大') || clean.includes('國泰') || clean.includes('富邦')) {
+                // 若包含台積電等個股字樣除外
+                if (clean.includes('台積電') || clean.includes('鴻海') || clean.includes('聯發科')) return false;
+                return true;
+            }
+            // 匹配 00 開頭的代碼 (如 0050, 0052, 0056, 00713, 00878) 或 713, 878
+            if (/^(00\d{3,4}|713|878|919|929|6208)/.test(clean)) {
+                return true;
+            }
+            return false;
+        }
+
+        // Initial Fallback Data
         const initialData = [
             { symbol: '713元大高息低波', shares: 20000, cost: 1233089, price: 61.55 },
             { symbol: '878國泰高股息', shares: 56000, cost: 1825905, price: 33.00 },
@@ -251,13 +268,15 @@
             return data;
         }
 
-        // Calculate single stock metrics
+        // Calculate single stock metrics with dynamic tax
         function calculateMetrics(item) {
             const marketValue = item.shares * item.price;
+            const isETF = checkIsETF(item.symbol);
+            const taxRate = isETF ? TAX_RATE_ETF : TAX_RATE_STOCK;
             
-            // 賣出手續費 (28折) & 證交稅
+            // 賣出手續費 (28折) & 差別證交稅
             const exitFee = Math.floor(marketValue * BROKERAGE_FEE_RATE * DISCOUNT);
-            const exitTax = Math.floor(marketValue * TRANSACTION_TAX_RATE);
+            const exitTax = Math.floor(marketValue * taxRate);
             const totalExitCost = exitFee + exitTax;
             
             // 預估淨現值 (稅後賣出入帳現值)
@@ -269,6 +288,8 @@
 
             return {
                 ...item,
+                isETF,
+                taxRate,
                 marketValue,
                 exitFee,
                 exitTax,
@@ -315,12 +336,17 @@
                 const isPos = item.profit >= 0;
                 const profitColor = isPos ? 'profit-pos' : 'profit-neg';
                 const sign = isPos ? '+' : '';
+                const typeBadge = item.isETF 
+                    ? '<span class="px-1.5 py-0.5 text-[10px] font-semibold bg-cyan-950 text-cyan-400 border border-cyan-800 rounded">ETF (0.1%)</span>'
+                    : '<span class="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-950 text-amber-400 border border-amber-800 rounded">個股 (0.3%)</span>';
+
                 return `
                     <tr class="hover:bg-gray-800/50 transition-colors">
                         <td class="py-3 px-3 font-semibold text-white flex items-center gap-2">
                             <span class="w-1.5 h-1.5 rounded-full ${isPos ? 'bg-red-500' : 'bg-emerald-500'}"></span>
                             ${item.symbol}
                         </td>
+                        <td class="py-3 px-3 text-center">${typeBadge}</td>
                         <td class="py-3 px-3 text-right mono font-medium">${formatNumber(item.shares)}</td>
                         <td class="py-3 px-3 text-right mono text-gray-400">${formatCurrency(item.cost)}</td>
                         <td class="py-3 px-3 text-right mono font-semibold text-amber-300">NT$ ${item.price.toFixed(2)}</td>
@@ -412,7 +438,6 @@
             refreshIcon.classList.add('animate-spin');
 
             try {
-                // 利用 cache-busting timestamp 確保抓到 Google 試算表最新修改
                 const cacheBuster = new Date().getTime();
                 const response = await fetch(`${GVIZ_URL}&_=${cacheBuster}`);
                 
@@ -424,11 +449,10 @@
                 if (parsed.length > 0) {
                     renderDashboard(parsed);
                 } else {
-                    console.warn('CSV 無有效資料，使用預設資料渲染');
                     renderDashboard(initialData);
                 }
             } catch (err) {
-                console.warn('即時串接 Google Sheets 失敗 (可能為公開權限或跨域因素)，啟動備用資料渲染：', err);
+                console.warn('即時串接 Google Sheets 失敗，啟動備用資料渲染：', err);
                 renderDashboard(initialData);
             } finally {
                 setTimeout(() => {
@@ -437,12 +461,10 @@
             }
         }
 
-        // Initialize icons and dashboard on load
+        // Initialize
         window.addEventListener('DOMContentLoaded', () => {
             lucide.createIcons();
             fetchSheetData();
-
-            // 每 30 秒自動更新一次
             setInterval(fetchSheetData, 30000);
         });
     </script>
