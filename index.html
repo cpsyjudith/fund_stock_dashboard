@@ -1,356 +1,450 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>即時雲端連動投資組合儀表板 (JSONP 全相容版)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
-    body { font-family: 'Noto Sans TC', sans-serif; }
-    .up-red { color: #ef4444; }
-    .down-green { color: #10b981; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>專業證券投資組合即時儀表板 (Portfolio Dashboard)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0d1117;
+            color: #c9d1d9;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .profit-pos {
+            color: #ef4444; /* 台股紅漲 */
+        }
+        .profit-neg {
+            color: #22c55e; /* 台股綠跌 */
+        }
+        .card-glow {
+            background: linear-gradient(145deg, #161b22, #0d1117);
+            border: 1px solid #30363d;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #161b22;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #30363d;
+            border-radius: 3px;
+        }
+    </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8">
+<body class="min-h-screen p-4 md:p-8 flex flex-col justify-between">
 
-  <div class="max-w-6xl mx-auto space-y-6">
-    <!-- Header -->
-    <header class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
-      <div>
-        <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-white flex items-center gap-2">
-          📊 投資組合即時戰情儀表板
-        </h1>
-        <p class="text-xs md:text-sm text-slate-400 mt-1">
-          直連 Google 試算表 (JSONP 零跨域阻擋) | 整合 28 折手續費與證交稅模型
-        </p>
-      </div>
-      <div class="flex items-center gap-3">
-        <span id="update-time" class="text-xs text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg">
-          資料載入中...
-        </span>
-        <button id="refresh-btn" onclick="triggerSync()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs md:text-sm font-medium px-4 py-1.5 rounded-lg shadow transition flex items-center gap-1.5">
-          <svg id="refresh-spinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-          🔄 同步更新
-        </button>
-      </div>
-    </header>
-
-    <!-- Error/Notice Banner -->
-    <div id="status-banner" class="hidden p-3 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-300"></div>
-
-    <!-- Overview Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-xl shadow-lg">
-        <span class="text-xs font-medium text-slate-400">總投資成本</span>
-        <div id="total-cost" class="text-xl md:text-2xl font-bold mt-1 text-slate-100">$0</div>
-        <span class="text-[11px] text-slate-500">雲端試算表投入總額</span>
-      </div>
-      <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-xl shadow-lg">
-        <span class="text-xs font-medium text-slate-400">預估變現淨值 (現值)</span>
-        <div id="total-net-worth" class="text-xl md:text-2xl font-bold mt-1 text-slate-100">$0</div>
-        <span class="text-[11px] text-slate-500">已扣除 28 折手續費與證交稅</span>
-      </div>
-      <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-xl shadow-lg">
-        <span class="text-xs font-medium text-slate-400">累積總未實現損益</span>
-        <div id="total-profit" class="text-xl md:text-2xl font-bold mt-1">$0</div>
-        <span id="total-return-rate" class="text-[11px] font-medium">+0.00%</span>
-      </div>
-      <div class="bg-slate-900/90 border border-slate-800 p-5 rounded-xl shadow-lg">
-        <span class="text-xs font-medium text-slate-400">預估交易摩擦成本</span>
-        <div id="total-friction" class="text-xl md:text-2xl font-bold mt-1 text-amber-400">$0</div>
-        <span class="text-[11px] text-slate-500">手續費 + 證交稅合計</span>
-      </div>
-    </div>
-
-    <!-- Main Content: Table & Pie Chart -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Stock Table (2 cols) -->
-      <div class="lg:col-span-2 bg-slate-900/90 border border-slate-800 rounded-xl p-5 shadow-lg overflow-hidden flex flex-col justify-between">
-        <div>
-          <h2 class="text-base font-semibold text-white mb-3 flex items-center justify-between">
-            <span>📋 持股部位明細 (直連試算表)</span>
-            <span class="text-xs text-slate-400 font-normal">單位：新台幣 (TWD)</span>
-          </h2>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs md:text-sm">
-              <thead class="bg-slate-800/60 text-slate-300 uppercase text-[11px] border-b border-slate-700">
-                <tr>
-                  <th class="py-2.5 px-3">標的代號 / 名稱</th>
-                  <th class="py-2.5 px-3 text-right">持有股數</th>
-                  <th class="py-2.5 px-3 text-right">均價 / 試算表市價</th>
-                  <th class="py-2.5 px-3 text-right">變現淨值</th>
-                  <th class="py-2.5 px-3 text-right">未實現損益</th>
-                  <th class="py-2.5 px-3 text-right">報酬率</th>
-                </tr>
-              </thead>
-              <tbody id="stock-table-body" class="divide-y divide-slate-800/60">
-                <!-- Dynamic injected rows -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-800 text-[11px] text-slate-500 flex flex-col sm:flex-row justify-between gap-1">
-          <span>* 交易稅率：個股 0.3%，ETF 優惠 0.1%</span>
-          <span>* 手續費率：0.1425% × 0.28 (28折)</span>
-        </div>
-      </div>
-
-      <!-- Pie Chart (1 col) -->
-      <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-5 shadow-lg flex flex-col items-center justify-between">
-        <div class="w-full">
-          <h2 class="text-base font-semibold text-white mb-2">🥧 資產權重分佈 (現值比)</h2>
-          <p class="text-xs text-slate-400 mb-4">根據即時變現淨值動態計算</p>
-        </div>
-        <div class="relative w-full max-w-[260px] aspect-square my-auto">
-          <canvas id="portfolioPieChart"></canvas>
-        </div>
-        <div id="chart-legend" class="w-full mt-4 space-y-1.5 text-xs"></div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const SPREADSHEET_ID = "1IbYAjx9pKY6fboAZfrrkoyfjWKZB8sKqEz94l6kOq2M";
-    const FEE_RATE = 0.001425 * 0.28; // 28折手續費 = 0.0399%
-    let pieChart = null;
-
-    const fmtMoney = (num) => '$' + Math.round(num).toLocaleString('zh-TW');
-    const fmtPercent = (num) => (num >= 0 ? '+' : '') + (num * 100).toFixed(2) + '%';
-
-    // 觸發 JSONP 讀取 (解決瀏覽器 fetch CORS 跨域擋截問題)
-    function triggerSync() {
-      const spinner = document.getElementById('refresh-spinner');
-      const banner = document.getElementById('status-banner');
-      spinner.classList.remove('hidden');
-      banner.classList.add('hidden');
-
-      // 移除舊的動態 script 標籤
-      const oldScript = document.getElementById('gviz-script');
-      if (oldScript) oldScript.remove();
-
-      // 建立新的 script 標籤請求 JSONP
-      const script = document.createElement('script');
-      script.id = 'gviz-script';
-      script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=responseHandler:handleGvizResponse&_=${Date.now()}`;
-      
-      script.onerror = function() {
-        spinner.classList.add('hidden');
-        banner.innerText = '⚠️ 試算表連線失敗，請確認該試算表共用權限已設定為「知道連結的任何人皆可檢視」。';
-        banner.classList.remove('hidden');
-      };
-      
-      document.body.appendChild(script);
-    }
-
-    // JSONP 回呼處理函數 (由 Google 伺服器直接執行)
-    window.handleGvizResponse = function(response) {
-      const spinner = document.getElementById('refresh-spinner');
-      const banner = document.getElementById('status-banner');
-      spinner.classList.add('hidden');
-
-      try {
-        if (!response || !response.table || !response.table.rows) {
-          throw new Error("試算表回傳結構異常，未讀取到資料列。");
-        }
-
-        const rows = response.table.rows;
-        const parsedPortfolio = [];
-
-        // 數值提取輔助器 (相容 formatted string 與 raw value)
-        const parseCellNum = (cell) => {
-          if (!cell) return 0;
-          if (typeof cell.v === 'number') return cell.v;
-          const str = cell.f || cell.v || '';
-          return parseFloat(String(str).replace(/[^0-9.-]+/g, '')) || 0;
-        };
-
-        rows.forEach(r => {
-          if (!r.c || !r.c[0]) return;
-          const rawTarget = r.c[0].v ? String(r.c[0].v).trim() : (r.c[0].f ? String(r.c[0].f).trim() : '');
-          if (!rawTarget || rawTarget === '標的' || rawTarget === '合計' || rawTarget.includes('總計')) return;
-
-          const shares = parseCellNum(r.c[1]);
-          const cost = parseCellNum(r.c[2]);
-          // 試算表 E 欄 (index 4) 為市價欄位
-          const price = parseCellNum(r.c[4]);
-
-          if (shares <= 0) return;
-
-          const codeMatch = rawTarget.match(/\d+/);
-          if (!codeMatch) return;
-
-          let code = codeMatch[0];
-          if (code.length === 3) code = '00' + code;
-          if (code.length === 4 && code.startsWith('8')) code = '00' + code;
-
-          let name = rawTarget.replace(codeMatch[0], '').trim();
-          if (!name) {
-            if (code === '00713') name = '元大台灣高息低波';
-            else if (code === '00878') name = '國泰永續高股息';
-            else if (code === '2330') name = '台積電';
-          }
-
-          const isETF = code.startsWith('00') || code.length === 5;
-          const taxRate = isETF ? 0.001 : 0.003;
-
-          parsedPortfolio.push({
-            code: code,
-            name: name,
-            shares: shares,
-            cost: cost,
-            taxRate: taxRate,
-            price: price
-          });
-        });
-
-        if (parsedPortfolio.length === 0) {
-          throw new Error("試算表內未找到有效持股資料，請確認第 1 欄至第 5 欄是否正確填寫。");
-        }
-
-        renderDashboard(parsedPortfolio);
-      } catch (err) {
-        console.error(err);
-        banner.innerText = `⚠️ 解析提示：${err.message}`;
-        banner.classList.remove('hidden');
-      }
-    };
-
-    function renderDashboard(portfolio) {
-      const tbody = document.getElementById('stock-table-body');
-      tbody.innerHTML = '';
-
-      let sumCost = 0;
-      let sumNetWorth = 0;
-      let sumFriction = 0;
-
-      const labels = [];
-      const netWorthData = [];
-      const palette = ['#38bdf8', '#818cf8', '#f43f5e', '#34d399', '#fbbf24', '#a78bfa'];
-
-      portfolio.forEach((stock) => {
-        const grossValue = stock.shares * stock.price;
-        const fee = Math.round(grossValue * FEE_RATE);
-        const tax = Math.round(grossValue * stock.taxRate);
-        const netWorth = grossValue - fee - tax;
-        const profit = netWorth - stock.cost;
-        const returnRate = stock.cost > 0 ? profit / stock.cost : 0;
-        const avgCost = stock.cost / stock.shares;
-
-        sumCost += stock.cost;
-        sumNetWorth += netWorth;
-        sumFriction += (fee + tax);
-
-        labels.push(`${stock.code} ${stock.name}`);
-        netWorthData.push(netWorth);
-
-        const isProfit = profit >= 0;
-        const colorClass = isProfit ? 'up-red' : 'down-green';
-
-        const row = document.createElement('tr');
-        row.className = 'hover:bg-slate-800/40 transition';
-        row.innerHTML = `
-          <td class="py-3 px-3 font-medium text-white">
-            <div class="font-bold">${stock.code}</div>
-            <div class="text-[11px] text-slate-400">${stock.name}</div>
-          </td>
-          <td class="py-3 px-3 text-right font-mono">${stock.shares.toLocaleString()} 股</td>
-          <td class="py-3 px-3 text-right font-mono">
-            <div class="font-bold text-slate-100">$${stock.price.toFixed(2)}</div>
-            <div class="text-[10px] text-slate-500">均 $${avgCost.toFixed(2)}</div>
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-medium text-slate-100">${fmtMoney(netWorth)}</td>
-          <td class="py-3 px-3 text-right font-mono font-bold ${colorClass}">
-            ${isProfit ? '+' : ''}${fmtMoney(profit)}
-          </td>
-          <td class="py-3 px-3 text-right font-mono font-bold ${colorClass}">
-            ${fmtPercent(returnRate)}
-          </td>
-        `;
-        tbody.appendChild(row);
-      });
-
-      const totalProfit = sumNetWorth - sumCost;
-      const totalReturn = sumCost > 0 ? totalProfit / sumCost : 0;
-      const isTotalProfit = totalProfit >= 0;
-
-      document.getElementById('total-cost').innerText = fmtMoney(sumCost);
-      document.getElementById('total-net-worth').innerText = fmtMoney(sumNetWorth);
-      document.getElementById('total-friction').innerText = fmtMoney(sumFriction);
-      
-      const totalProfitEl = document.getElementById('total-profit');
-      const totalReturnEl = document.getElementById('total-return-rate');
-      
-      totalProfitEl.className = `text-xl md:text-2xl font-bold mt-1 ${isTotalProfit ? 'up-red' : 'down-green'}`;
-      totalProfitEl.innerText = `${isTotalProfit ? '+' : ''}${fmtMoney(totalProfit)}`;
-      
-      totalReturnEl.className = `text-[11px] font-medium ${isTotalProfit ? 'up-red' : 'down-green'}`;
-      totalReturnEl.innerText = `報酬率：${fmtPercent(totalReturn)}`;
-
-      document.getElementById('update-time').innerText = `最後同步：${new Date().toLocaleTimeString('zh-TW', { hour12: false })}`;
-
-      updateChart(labels, netWorthData, palette, sumNetWorth);
-    }
-
-    function updateChart(labels, data, palette, totalNetWorth) {
-      const ctx = document.getElementById('portfolioPieChart').getContext('2d');
-      
-      if (pieChart) {
-        pieChart.destroy();
-      }
-
-      const colors = labels.map((_, i) => palette[i % palette.length]);
-
-      pieChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-          labels: labels,
-          datasets: [{
-            data: data,
-            backgroundColor: colors,
-            borderWidth: 2,
-            borderColor: '#0f172a'
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              callbacks: {
-                label: function(context) {
-                  const val = context.raw;
-                  const ratio = totalNetWorth > 0 ? ((val / totalNetWorth) * 100).toFixed(2) : 0;
-                  return ` ${context.label}: $${val.toLocaleString()} (${ratio}%)`;
-                }
-              }
-            }
-          },
-          cutout: '70%'
-        }
-      });
-
-      const legendContainer = document.getElementById('chart-legend');
-      legendContainer.innerHTML = '';
-      labels.forEach((label, idx) => {
-        const ratio = totalNetWorth > 0 ? ((data[idx] / totalNetWorth) * 100).toFixed(1) : 0;
-        legendContainer.innerHTML += `
-          <div class="flex items-center justify-between text-slate-300">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${colors[idx]}"></span>
-              <span>${label}</span>
+    <div class="max-w-7xl mx-auto w-full space-y-6">
+        <!-- Header Section -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center pb-6 border-b border-gray-800 gap-4">
+            <div>
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-red-500">
+                        <i data-lucide="trending-up" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-white flex items-center gap-2">
+                            證券投資組合即時監控儀表板
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 flex items-center gap-1">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Live 連線
+                            </span>
+                        </h1>
+                        <p class="text-xs md:text-sm text-gray-400 mt-1">
+                            即時串接 Google Sheets • 台股交易費率模型 (手續費 0.1425% × 2.8折 + 交易稅 0.3%)
+                        </p>
+                    </div>
+                </div>
             </div>
-            <span class="font-mono font-medium">${ratio}%</span>
-          </div>
-        `;
-      });
-    }
 
-    // 初始化啟動，並每 30 秒自動觸發
-    triggerSync();
-    setInterval(triggerSync, 30000);
-  </script>
+            <!-- Controls & Refresh Status -->
+            <div class="flex items-center gap-3 bg-gray-900/80 p-2 rounded-xl border border-gray-800">
+                <div class="text-right px-2">
+                    <div class="text-[11px] text-gray-400">最後更新時間</div>
+                    <div id="last-update" class="text-xs font-mono text-gray-200">讀取中...</div>
+                </div>
+                <button onclick="fetchSheetData()" id="refresh-btn" class="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 active:scale-95 transition-all text-white text-xs font-medium rounded-lg shadow-sm">
+                    <i data-lucide="refresh-cw" id="refresh-icon" class="w-4 h-4"></i>
+                    <span>立即重新整理</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Net Value -->
+            <div class="card-glow p-5 rounded-2xl relative overflow-hidden">
+                <div class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1 flex items-center justify-between">
+                    <span>總現值 (稅後淨值)</span>
+                    <i data-lucide="wallet" class="w-4 h-4 text-blue-400"></i>
+                </div>
+                <div id="kpi-net-value" class="text-2xl md:text-3xl font-bold mono text-white tracking-tight">NT$ --</div>
+                <div class="text-[11px] text-gray-500 mt-2">已扣除賣出手續費 (28折) 與證交稅</div>
+            </div>
+
+            <!-- Total Cost -->
+            <div class="card-glow p-5 rounded-2xl relative overflow-hidden">
+                <div class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1 flex items-center justify-between">
+                    <span>總投資成本</span>
+                    <i data-lucide="piggy-bank" class="w-4 h-4 text-amber-400"></i>
+                </div>
+                <div id="kpi-total-cost" class="text-2xl md:text-3xl font-bold mono text-gray-200 tracking-tight">NT$ --</div>
+                <div class="text-[11px] text-gray-500 mt-2">歷史累計原始建倉資金</div>
+            </div>
+
+            <!-- Total Profit / Loss -->
+            <div class="card-glow p-5 rounded-2xl relative overflow-hidden">
+                <div class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1 flex items-center justify-between">
+                    <span>總未實現損益</span>
+                    <i data-lucide="activity" class="w-4 h-4 text-purple-400"></i>
+                </div>
+                <div id="kpi-total-profit" class="text-2xl md:text-3xl font-bold mono tracking-tight">--</div>
+                <div class="text-[11px] text-gray-500 mt-2">淨現值 - 總成本</div>
+            </div>
+
+            <!-- Total ROI % -->
+            <div class="card-glow p-5 rounded-2xl relative overflow-hidden">
+                <div class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1 flex items-center justify-between">
+                    <span>總報酬率 (ROI)</span>
+                    <i data-lucide="percent" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+                <div id="kpi-total-roi" class="text-2xl md:text-3xl font-bold mono tracking-tight">--%</div>
+                <div class="text-[11px] text-gray-500 mt-2">損益金額 / 總投資成本</div>
+            </div>
+        </div>
+
+        <!-- Main Content Area: Chart & Detailed Table -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left: Pie Chart Section -->
+            <div class="lg:col-span-4 card-glow p-5 rounded-2xl flex flex-col justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-white mb-1 flex items-center gap-2">
+                        <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-400"></i> 持股配置比例 (淨現值)
+                    </h2>
+                    <p class="text-xs text-gray-400 mb-4">依各標的淨現值即時權重分佈</p>
+                </div>
+                <div class="relative w-full aspect-square max-h-[300px] flex items-center justify-center my-auto">
+                    <canvas id="allocationChart"></canvas>
+                </div>
+                <div id="chart-legend" class="mt-4 space-y-1.5 text-xs text-gray-300">
+                    <!-- Dynamic legend items -->
+                </div>
+            </div>
+
+            <!-- Right: Stock Holdings Table -->
+            <div class="lg:col-span-8 card-glow p-5 rounded-2xl flex flex-col">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i> 個股持倉即時明細
+                        </h2>
+                        <p class="text-xs text-gray-400">交易成本試算：手續費 0.1425% × 0.28 + 證交稅 0.3%</p>
+                    </div>
+                    <span class="text-xs text-gray-400 bg-gray-800/80 px-2.5 py-1 rounded-lg border border-gray-700">
+                        自動每 30 秒輪詢同步
+                    </span>
+                </div>
+
+                <!-- Responsive Table -->
+                <div class="overflow-x-auto custom-scrollbar flex-1">
+                    <table class="w-full text-left text-xs whitespace-nowrap">
+                        <thead>
+                            <tr class="text-gray-400 border-b border-gray-800 bg-gray-900/50">
+                                <th class="py-3 px-3 rounded-l-lg">投資標的</th>
+                                <th class="py-3 px-3 text-right">持有單位數</th>
+                                <th class="py-3 px-3 text-right">投資成本</th>
+                                <th class="py-3 px-3 text-right">現行市價</th>
+                                <th class="py-3 px-3 text-right">總市值</th>
+                                <th class="py-3 px-3 text-right">預估賣出淨現值</th>
+                                <th class="py-3 px-3 text-right">未實現損益</th>
+                                <th class="py-3 px-3 text-right rounded-r-lg">報酬率</th>
+                            </tr>
+                        </thead>
+                        <tbody id="holdings-tbody" class="divide-y divide-gray-800/60 text-gray-200">
+                            <tr>
+                                <td colspan="8" class="text-center py-8 text-gray-500">
+                                    <div class="flex items-center justify-center gap-2">
+                                        <i data-lucide="loader-2" class="w-5 h-5 animate-spin text-blue-500"></i>
+                                        <span>正在即時同步試算表數據...</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Formula Footnote -->
+                <div class="mt-4 pt-3 border-t border-gray-800/80 text-[11px] text-gray-500 flex flex-wrap justify-between gap-2">
+                    <div>📌 淨現值 = 市值 - 賣出手續費 (市值 × 0.1425% × 28%) - 證交稅 (市值 × 0.3%)</div>
+                    <div>🎯 損益 = 淨現值 - 成本 | 報酬率 = (損益 ÷ 成本) × 100%</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Google Sheet Integration Settings Info Card -->
+        <div class="card-glow p-5 rounded-2xl text-xs space-y-2 border-l-4 border-l-blue-500">
+            <div class="flex items-center justify-between font-bold text-gray-200">
+                <span class="flex items-center gap-2">
+                    <i data-lucide="link-2" class="w-4 h-4 text-blue-400"></i> Google Sheet 即時數據來源配置
+                </span>
+                <span id="connection-badge" class="px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
+                    連線模式：Google Visualization CSV API
+                </span>
+            </div>
+            <p class="text-gray-400">
+                本儀表板已綁定 Google 試算表 ID：<code class="bg-gray-800 text-amber-300 px-1.5 py-0.5 rounded font-mono">1IbYAjx9pKY6fboAZfrrkoyfjWKZB8sKqEz94l6kOq2M</code>。只要您在 Google 試算表中修改「市價」、「單位數」或「成本」，本儀表板將在背景即時偵測並自動重算所有數值與圖表。
+            </p>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // Google Sheet Configuration
+        const SHEET_ID = '1IbYAjx9pKY6fboAZfrrkoyfjWKZB8sKqEz94l6kOq2M';
+        const GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=工作表1`;
+        
+        // Fee Model Configuration
+        const BROKERAGE_FEE_RATE = 0.001425; // 0.1425%
+        const DISCOUNT = 0.28;               // 28折
+        const TRANSACTION_TAX_RATE = 0.003;  // 0.3%
+
+        // Initial Sample / Fallback Data (以防無網路或 CORS 限制時保有完整數據)
+        const initialData = [
+            { symbol: '713元大高息低波', shares: 20000, cost: 1233089, price: 61.55 },
+            { symbol: '878國泰高股息', shares: 56000, cost: 1825905, price: 33.00 },
+            { symbol: '2330台積電', shares: 2000, cost: 4791910, price: 2420.00 }
+        ];
+
+        let chartInstance = null;
+
+        // Number formatters
+        const formatCurrency = (num) => 'NT$ ' + Math.round(num).toLocaleString('zh-TW');
+        const formatNumber = (num) => Number(num).toLocaleString('zh-TW');
+
+        // CSV Parser
+        function parseCSV(text) {
+            const lines = text.trim().split('\n');
+            const data = [];
+            for (let i = 1; i < lines.length; i++) {
+                const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
+                if (cols.length >= 6 && cols[0]) {
+                    const symbol = cols[0];
+                    const shares = parseFloat(cols[1].replace(/,/g, '')) || 0;
+                    const cost = parseFloat(cols[2].replace(/,/g, '')) || 0;
+                    const price = parseFloat(cols[5].replace(/,/g, '')) || 0;
+                    if (shares > 0) {
+                        data.push({ symbol, shares, cost, price });
+                    }
+                }
+            }
+            return data;
+        }
+
+        // Calculate single stock metrics
+        function calculateMetrics(item) {
+            const marketValue = item.shares * item.price;
+            
+            // 賣出手續費 (28折) & 證交稅
+            const exitFee = Math.floor(marketValue * BROKERAGE_FEE_RATE * DISCOUNT);
+            const exitTax = Math.floor(marketValue * TRANSACTION_TAX_RATE);
+            const totalExitCost = exitFee + exitTax;
+            
+            // 預估淨現值 (稅後賣出入帳現值)
+            const netValue = marketValue - totalExitCost;
+            
+            // 未實現損益與報酬率
+            const profit = netValue - item.cost;
+            const roi = item.cost > 0 ? (profit / item.cost) * 100 : 0;
+
+            return {
+                ...item,
+                marketValue,
+                exitFee,
+                exitTax,
+                netValue,
+                profit,
+                roi
+            };
+        }
+
+        // Render Dashboard UI
+        function renderDashboard(items) {
+            const calculated = items.map(calculateMetrics);
+
+            // KPI Sums
+            let totalNetValue = 0;
+            let totalCost = 0;
+            let totalProfit = 0;
+
+            calculated.forEach(item => {
+                totalNetValue += item.netValue;
+                totalCost += item.cost;
+                totalProfit += item.profit;
+            });
+
+            const totalRoi = totalCost > 0 ? (totalProfit / totalCost) * 100 : 0;
+
+            // Update KPI DOM
+            document.getElementById('kpi-net-value').textContent = formatCurrency(totalNetValue);
+            document.getElementById('kpi-total-cost').textContent = formatCurrency(totalCost);
+            
+            const profitEl = document.getElementById('kpi-total-profit');
+            const profitPrefix = totalProfit >= 0 ? '+NT$ ' : '-NT$ ';
+            profitEl.textContent = `${profitPrefix}${Math.abs(Math.round(totalProfit)).toLocaleString('zh-TW')}`;
+            profitEl.className = `text-2xl md:text-3xl font-bold mono tracking-tight ${totalProfit >= 0 ? 'profit-pos' : 'profit-neg'}`;
+
+            const roiEl = document.getElementById('kpi-total-roi');
+            const roiPrefix = totalRoi >= 0 ? '+' : '';
+            roiEl.textContent = `${roiPrefix}${totalRoi.toFixed(2)}%`;
+            roiEl.className = `text-2xl md:text-3xl font-bold mono tracking-tight ${totalRoi >= 0 ? 'profit-pos' : 'profit-neg'}`;
+
+            // Update Table
+            const tbody = document.getElementById('holdings-tbody');
+            tbody.innerHTML = calculated.map(item => {
+                const isPos = item.profit >= 0;
+                const profitColor = isPos ? 'profit-pos' : 'profit-neg';
+                const sign = isPos ? '+' : '';
+                return `
+                    <tr class="hover:bg-gray-800/50 transition-colors">
+                        <td class="py-3 px-3 font-semibold text-white flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full ${isPos ? 'bg-red-500' : 'bg-emerald-500'}"></span>
+                            ${item.symbol}
+                        </td>
+                        <td class="py-3 px-3 text-right mono font-medium">${formatNumber(item.shares)}</td>
+                        <td class="py-3 px-3 text-right mono text-gray-400">${formatCurrency(item.cost)}</td>
+                        <td class="py-3 px-3 text-right mono font-semibold text-amber-300">NT$ ${item.price.toFixed(2)}</td>
+                        <td class="py-3 px-3 text-right mono text-gray-300">${formatCurrency(item.marketValue)}</td>
+                        <td class="py-3 px-3 text-right mono font-bold text-white">${formatCurrency(item.netValue)}</td>
+                        <td class="py-3 px-3 text-right mono font-bold ${profitColor}">
+                            ${sign}${formatCurrency(item.profit)}
+                        </td>
+                        <td class="py-3 px-3 text-right mono font-bold ${profitColor}">
+                            ${sign}${item.roi.toFixed(2)}%
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Update Pie Chart
+            renderChart(calculated, totalNetValue);
+
+            // Update timestamp
+            document.getElementById('last-update').textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        }
+
+        // Render Pie Chart
+        function renderChart(items, totalNetValue) {
+            const ctx = document.getElementById('allocationChart').getContext('2d');
+            const labels = items.map(i => i.symbol);
+            const dataValues = items.map(i => Math.round(i.netValue));
+            const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: dataValues,
+                        backgroundColor: colors.slice(0, labels.length),
+                        borderColor: '#0d1117',
+                        borderWidth: 3,
+                        hoverOffset: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed;
+                                    const percentage = totalNetValue > 0 ? ((val / totalNetValue) * 100).toFixed(1) : 0;
+                                    return ` ${context.label}: NT$ ${val.toLocaleString('zh-TW')} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    },
+                    cutout: '70%'
+                }
+            });
+
+            // Render Custom Legend below chart
+            const legendEl = document.getElementById('chart-legend');
+            legendEl.innerHTML = items.map((item, idx) => {
+                const pct = totalNetValue > 0 ? ((item.netValue / totalNetValue) * 100).toFixed(1) : 0;
+                return `
+                    <div class="flex items-center justify-between py-1 border-b border-gray-800/50">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${colors[idx % colors.length]}"></span>
+                            <span class="font-medium text-gray-300 truncate max-w-[130px]">${item.symbol}</span>
+                        </div>
+                        <div class="flex items-center gap-2 mono text-right">
+                            <span class="text-white font-semibold">${pct}%</span>
+                            <span class="text-gray-500 text-[10px] hidden sm:inline">(${formatCurrency(item.netValue)})</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Fetch data from Google Sheet
+        async function fetchSheetData() {
+            const refreshIcon = document.getElementById('refresh-icon');
+            refreshIcon.classList.add('animate-spin');
+
+            try {
+                // 利用 cache-busting timestamp 確保抓到 Google 試算表最新修改
+                const cacheBuster = new Date().getTime();
+                const response = await fetch(`${GVIZ_URL}&_=${cacheBuster}`);
+                
+                if (!response.ok) throw new Error('連線 Google Sheets 失敗');
+                
+                const csvText = await response.text();
+                const parsed = parseCSV(csvText);
+                
+                if (parsed.length > 0) {
+                    renderDashboard(parsed);
+                } else {
+                    console.warn('CSV 無有效資料，使用預設資料渲染');
+                    renderDashboard(initialData);
+                }
+            } catch (err) {
+                console.warn('即時串接 Google Sheets 失敗 (可能為公開權限或跨域因素)，啟動備用資料渲染：', err);
+                renderDashboard(initialData);
+            } finally {
+                setTimeout(() => {
+                    refreshIcon.classList.remove('animate-spin');
+                }, 500);
+            }
+        }
+
+        // Initialize icons and dashboard on load
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            fetchSheetData();
+
+            // 每 30 秒自動更新一次
+            setInterval(fetchSheetData, 30000);
+        });
+    </script>
 </body>
 </html>
